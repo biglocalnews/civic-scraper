@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from civic_scraper.platforms.civic_plus.parser import Parser
+import pytest
+
+from civic_scraper.platforms.civic_plus.parser import Parser, ParsingError
 
 from .conftest import read_fixture
 
@@ -55,4 +57,67 @@ def test_parse_alameda():
     assert first["meeting_time"] is None
     assert first["meeting_title"] == "Agenda"
     assert first["meeting_id"] == "_09042024-1447"
+    assert first["asset_type"] == "agenda"
+
+
+def _first_row(html):
+    return Parser(html).soup.find("tr", class_="catAgendaRow")
+
+
+def test_mtg_date_markup_variant_a():
+    "Variant A: date key is on the first <a name='_MMDDYYYY-<id>'>"
+    html = read_fixture("civplus_markup_variant_a.html")
+    row = _first_row(html)
+    assert Parser(html)._mtg_date(row) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_markup_variant_b():
+    "Variant B: <a name> is a bare ID; date key is on <h3 id='_MMDDYYYY-<id>'>"
+    html = read_fixture("civplus_markup_variant_b.html")
+    row = _first_row(html)
+    assert Parser(html)._mtg_date(row) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_prefers_h3_key():
+    "When both keys are present, the <h3 id> key wins"
+    html = (
+        '<table><tr class="catAgendaRow"><td>'
+        '<h3 id="_11122026-2392"><a name="_01022020-2392"></a></h3>'
+        "</td></tr></table>"
+    )
+    assert Parser(html)._mtg_date(_first_row(html)) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_no_key_raises():
+    "A row with neither key raises ParsingError"
+    html = (
+        '<table><tr class="catAgendaRow" id="row1"><td>'
+        '<h3 id="h42392"></h3><p><a name="2392" href="/x">Agenda</a></p>'
+        "</td></tr></table>"
+    )
+    with pytest.raises(ParsingError, match="row1"):
+        Parser(html)._mtg_date(_first_row(html))
+
+
+def test_parse_markup_variant_a():
+    "Variant A: meeting_id is the full date key"
+    html = read_fixture("civplus_markup_variant_a.html")
+    data = Parser(html).parse()
+    assert len(data) == 1
+    first = data[0]
+    assert first["committee_name"] == "Board of Adjustment"
+    assert first["meeting_date"] == datetime(2026, 11, 12)
+    assert first["meeting_id"] == "_11122026-2392"
+    assert first["asset_type"] == "agenda"
+
+
+def test_parse_markup_variant_b():
+    "Variant B: meeting_id is the bare <a name> ID"
+    html = read_fixture("civplus_markup_variant_b.html")
+    data = Parser(html).parse()
+    assert len(data) == 1
+    first = data[0]
+    assert first["committee_name"] == "Board of Adjustment"
+    assert first["meeting_date"] == datetime(2026, 11, 12)
+    assert first["meeting_id"] == "2392"
     assert first["asset_type"] == "agenda"
