@@ -86,7 +86,19 @@ class Parser:
         return row.p.text.strip()
 
     def _mtg_date(self, row):
-        month, day, year = re.match(r"_(\d{2})(\d{2})(\d{4}).+", row.a["name"]).groups()
+        "Parse the meeting date from the row's _MMDDYYYY-<id> key"
+        date_pattern = r"_(\d{2})(\d{2})(\d{4}).+"
+        match = None
+        # Variant B: key is on <h3 id>
+        h3 = row.find("h3", id=re.compile(r"^_\d{8}-"))
+        if h3:
+            match = re.match(date_pattern, h3["id"])
+        if not match:
+            # Variant A: key is on the first <a name>
+            match = re.match(date_pattern, row.a.get("name", ""))
+        if not match:
+            raise ParsingError(f"Could not find meeting date in row {row.get('id')}")
+        month, day, year = match.groups()
         return datetime(int(year), int(month), int(day))
 
     def _mtg_id(self, row):

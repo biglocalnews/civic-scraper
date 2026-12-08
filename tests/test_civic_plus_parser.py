@@ -56,3 +56,45 @@ def test_parse_alameda():
     assert first["meeting_title"] == "Agenda"
     assert first["meeting_id"] == "_09042024-1447"
     assert first["asset_type"] == "agenda"
+
+
+def _first_row(html):
+    return Parser(html).soup.find("tr", class_="catAgendaRow")
+
+
+def test_mtg_date_markup_variant_a():
+    "Variant A: date key is on the first <a name='_MMDDYYYY-<id>'>"
+    html = read_fixture("civplus_markup_variant_a.html")
+    row = _first_row(html)
+    assert Parser(html)._mtg_date(row) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_markup_variant_b():
+    "Variant B: <a name> is a bare ID; date key is on <h3 id='_MMDDYYYY-<id>'>"
+    html = read_fixture("civplus_markup_variant_b.html")
+    row = _first_row(html)
+    assert Parser(html)._mtg_date(row) == datetime(2026, 11, 12)
+
+
+def test_parse_markup_variant_a():
+    "Variant A: meeting_id is the full date key"
+    html = read_fixture("civplus_markup_variant_a.html")
+    data = Parser(html).parse()
+    assert len(data) == 1
+    first = data[0]
+    assert first["committee_name"] == "Board of Adjustment"
+    assert first["meeting_date"] == datetime(2026, 11, 12)
+    assert first["meeting_id"] == "_11122026-2392"
+    assert first["asset_type"] == "agenda"
+
+
+def test_parse_markup_variant_b():
+    "Variant B: meeting_id is the bare <a name> ID"
+    html = read_fixture("civplus_markup_variant_b.html")
+    data = Parser(html).parse()
+    assert len(data) == 1
+    first = data[0]
+    assert first["committee_name"] == "Board of Adjustment"
+    assert first["meeting_date"] == datetime(2026, 11, 12)
+    assert first["meeting_id"] == "2392"
+    assert first["asset_type"] == "agenda"
