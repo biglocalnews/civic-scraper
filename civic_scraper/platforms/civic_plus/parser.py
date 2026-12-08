@@ -87,15 +87,13 @@ class Parser:
 
     def _mtg_date(self, row):
         "Parse the meeting date from the row's _MMDDYYYY-<id> key"
-        date_pattern = r"_(\d{2})(\d{2})(\d{4}).+"
-        match = None
+        date_key = re.compile(r"^_(\d{2})(\d{2})(\d{4}).+")
         # Variant B: key is on <h3 id>
-        h3 = row.find("h3", id=re.compile(r"^_\d{8}-"))
-        if h3:
-            match = re.match(date_pattern, h3["id"])
+        h3 = row.find("h3", id=date_key)
+        match = date_key.match(h3["id"]) if h3 else None
         if not match:
             # Variant A: key is on the first <a name>
-            match = re.match(date_pattern, row.a.get("name", ""))
+            match = date_key.match(row.a.get("name", ""))
         if not match:
             raise ParsingError(f"Could not find meeting date in row {row.get('id')}")
         month, day, year = match.groups()

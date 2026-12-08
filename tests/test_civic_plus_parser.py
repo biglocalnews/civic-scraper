@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from civic_scraper.platforms.civic_plus.parser import Parser
+import pytest
+
+from civic_scraper.platforms.civic_plus.parser import Parser, ParsingError
 
 from .conftest import read_fixture
 
@@ -74,6 +76,27 @@ def test_mtg_date_markup_variant_b():
     html = read_fixture("civplus_markup_variant_b.html")
     row = _first_row(html)
     assert Parser(html)._mtg_date(row) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_prefers_h3_key():
+    "When both keys are present, the <h3 id> key wins"
+    html = (
+        '<table><tr class="catAgendaRow"><td>'
+        '<h3 id="_11122026-2392"><a name="_01022020-2392"></a></h3>'
+        "</td></tr></table>"
+    )
+    assert Parser(html)._mtg_date(_first_row(html)) == datetime(2026, 11, 12)
+
+
+def test_mtg_date_no_key_raises():
+    "A row with neither key raises ParsingError"
+    html = (
+        '<table><tr class="catAgendaRow" id="row1"><td>'
+        '<h3 id="h42392"></h3><p><a name="2392" href="/x">Agenda</a></p>'
+        "</td></tr></table>"
+    )
+    with pytest.raises(ParsingError, match="row1"):
+        Parser(html)._mtg_date(_first_row(html))
 
 
 def test_parse_markup_variant_a():
